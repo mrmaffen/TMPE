@@ -38,6 +38,11 @@ namespace TrafficManager.Util {
             /// Traversal stops when a node with more than two connected segments has been reached
             /// </summary>
             Junction = 1,
+
+            /// <summary>
+            /// Traversal stops when all segments of the same NetInfo (road asset) have been traversed
+            /// </summary>
+            DifferentNetInfo = 1 << 1,
         }
 
         public class SegmentVisitData {
@@ -97,6 +102,22 @@ namespace TrafficManager.Util {
             }
         }
 
+        private static bool ShouldTraverseSide(ref TraverseSide side, ref IExtSegmentEndManager segEndMan, ref ExtSegmentEnd prevSegEnd, ref ushort nextSegmentId) {
+            if (side == TraverseSide.AnySide) {
+                return true;
+            }
+            ArrowDirection dir = segEndMan.GetDirection(ref prevSegEnd, nextSegmentId);
+            if (((side & TraverseSide.Left) != TraverseSide.None &&
+                    dir == ArrowDirection.Left) ||
+                ((side & TraverseSide.Straight) != TraverseSide.None &&
+                    dir == ArrowDirection.Forward) ||
+                ((side & TraverseSide.Right) != TraverseSide.None &&
+                    dir == ArrowDirection.Right)) {
+                return true;
+            }
+            return false;
+        }
+
         /// <summary>
         /// Performs a Depth-First traversal over the cached segment geometry structure. At each
         /// traversed segment, the given `visitor` is notified. It then can update the current `state`.
@@ -140,6 +161,10 @@ namespace TrafficManager.Util {
             IExtSegmentEndManager extSegEndMan = Constants.ManagerFactory.ExtSegmentEndManager;
 
             ref NetSegment initialSegment = ref initialSegmentId.ToSegment();
+            NetInfo initialNetInfo = null;
+            if ((stopCrit & SegmentStopCriterion.DifferentNetInfo) != SegmentStopCriterion.None) {
+                initialNetInfo = initialSegment.Info;
+            }
 
             ushort startNodeId = initialSegment.m_startNode;
             TraverseRec(
@@ -151,7 +176,8 @@ namespace TrafficManager.Util {
                 side,
                 stopCrit,
                 visitorFun,
-                visitedSegmentIds);
+                visitedSegmentIds,
+                in initialNetInfo);
 
             ushort endNodeId = initialSegment.m_endNode;
             TraverseRec(
@@ -163,7 +189,8 @@ namespace TrafficManager.Util {
                 side,
                 stopCrit,
                 visitorFun,
-                visitedSegmentIds);
+                visitedSegmentIds,
+                in initialNetInfo);
 
             // Log._Debug($"SegmentTraverser: Traversal finished.");
             return visitedSegmentIds;
@@ -177,7 +204,8 @@ namespace TrafficManager.Util {
                                         TraverseSide side,
                                         SegmentStopCriterion stopCrit,
                                         SegmentVisitor visitorFun,
-                                        HashSet<ushort> visitedSegmentIds)
+                                        HashSet<ushort> visitedSegmentIds,
+                                        ref readonly NetInfo initialNetInfo)
         {
             // Log._Debug($"SegmentTraverser: Traversing segment {prevSegEnd.segmentId}");
             // collect next segment ids to traverse
@@ -207,21 +235,13 @@ namespace TrafficManager.Util {
                     (direction == TraverseDirection.Incoming && nextSegEnd.incoming) ||
                     (direction == TraverseDirection.Outgoing && nextSegEnd.outgoing))
                 {
-                    if (side == TraverseSide.AnySide) {
-                        nextSegmentIds.Add(nextSegmentId);
-                    } else {
-                        ArrowDirection dir = extSegEndMan.GetDirection(
-                            ref prevSegEnd,
-                            nextSegmentId);
-                        if (((side & TraverseSide.Left) != TraverseSide.None &&
-                             dir == ArrowDirection.Left) ||
-                            ((side & TraverseSide.Straight) != TraverseSide.None &&
-                             dir == ArrowDirection.Forward) ||
-                            ((side & TraverseSide.Right) != TraverseSide.None &&
-                             dir == ArrowDirection.Right)) {
+                    if (ShouldTraverseSide(ref side, ref extSegEndMan, ref prevSegEnd, ref nextSegmentId)) {
+                        if ((stopCrit & SegmentStopCriterion.DifferentNetInfo) != SegmentStopCriterion.None &&
+                            initialNetInfo.Equals(nextSegmentId.ToSegment().Info)) {
                             nextSegmentIds.Add(nextSegmentId);
                         }
                     }
+                    
                 }
             }
 
@@ -270,7 +290,8 @@ namespace TrafficManager.Util {
                     side,
                     stopCrit,
                     visitorFun,
-                    visitedSegmentIds);
+                    visitedSegmentIds,
+                    in initialNetInfo);
             } // end foreach
         }
     } // end class

@@ -14,6 +14,7 @@ namespace TrafficManager.UI.SubTools {
     using TrafficManager.UI.MainMenu.OSD;
     using static TrafficManager.Util.Shortcuts;
     using TrafficManager.Util.Extensions;
+    using static TrafficManager.Util.SegmentTraverser;
 
     public class VehicleRestrictionsTool
         : LegacySubTool,
@@ -342,6 +343,12 @@ namespace TrafficManager.UI.SubTools {
                 ApplyRestrictionsToAllSegments();
             }
 
+            if (GUILayout.Button(
+                    T("Button:Apply to all connected of same road type"),
+                    EmptyOptionsArray)) {
+                ApplyRestrictionsToAllSegments(segStopCrit: SegmentStopCriterion.DifferentNetInfo);
+            }
+
             GUI.color = oldColor;
             DragWindow(ref windowRect);
         }
@@ -388,7 +395,8 @@ namespace TrafficManager.UI.SubTools {
         /// </param>
         private void ApplyRestrictionsToAllSegments(
             int? sortedLaneIndex = null,
-            ExtVehicleType? vehicleTypes = null) {
+            ExtVehicleType? vehicleTypes = null,
+            SegmentStopCriterion segStopCrit = SegmentStopCriterion.Junction) {
             NetManager netManager = Singleton<NetManager>.instance;
 
             NetInfo selectedSegmentInfo = SelectedSegmentId.ToSegment().Info;
@@ -455,7 +463,7 @@ namespace TrafficManager.UI.SubTools {
                 SegmentTraverser.TraverseDirection.AnyDirection,
                 SegmentTraverser.TraverseSide.AnySide,
                 SegmentLaneTraverser.LaneStopCriterion.LaneCount,
-                SegmentTraverser.SegmentStopCriterion.Junction,
+                segStopCrit,
                 VehicleRestrictionsManager.LANE_TYPES,
                 VehicleRestrictionsManager.VEHICLE_TYPES,
                 LaneVisitorFun);
